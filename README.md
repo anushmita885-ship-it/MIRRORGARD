@@ -1,138 +1,108 @@
-# MIRRORGARD (mobile app)
+# MIRRORGARD
 
 **Your image. Your identity. Your control.**
 
-A privacy-first, victim-controlled app for responding to image-based abuse (deepfakes, non-consensual
-sharing, sextortion and impersonation), built with Expo for Android and iOS.
+MIRRORGARD is a privacy-first, victim-controlled mobile platform for preventing, detecting, and responding to non-consensual AI image misuse—deepfake face-swapping, unauthorized AI editing, impersonation, and non-consensual image sharing—built with **Expo (React Native)** for iOS and Android alongside a FastAPI + PyTorch backend.
 
-Expo SDK 58 · Expo Router · TypeScript · TanStack Query · Reanimated · react-native-svg · expo-linear-gradient · lucide icons
+> **Tech Stack:** Expo SDK 58 · React Native 0.88 · React 19 (React Compiler) · TypeScript · Expo Router · TanStack React Query · `expo-secure-store` · `expo-image-manipulator` · `expo-crypto` · `exifr` · FastAPI · PyTorch · InsightFace ArcFace · OpenCV YuNet & SFace · Smaug · Effort · TruFor
 
-**Design:** "soft pastel glass": a lavender canvas washed with pastel light, white rounded cards, round icon
-bubbles, a lilac gradient accent, the Outfit typeface and a glassy orb, in light and dark.
+---
 
-## Repository layout
+## Key Capabilities & Defense-in-Depth Architecture
+
+MIRRORGARD protects images across four stages of their lifecycle:
+
+### 1. Proactive Protection — **Deepfake Shield** (`/shield`)
+- **Adversarial Face Cloaking:** Computes bounded $L_\infty$ facial perturbations ($\epsilon \in \{6, 8, 12\}/255$ for `low` / `medium` / `high` presets) targeting **InsightFace ArcFace** (`w600k_r50` via `onnx2torch`) with luminance-weighted & texture-masked constraints so photos stay natural-looking to human eyes.
+- **Expectation Over Transformation (EOT):** Optimizes across straight-through JPEG compression, downscaling, Gaussian blur, and landmark alignment jitter so protections survive social media uploads.
+- **Measured Post-Cloak Verification:** Tests `as_saved` (Q=95), `jpeg_75` (Q=75), and `social_1080` (1080px + Q=80) against both the targeted **ArcFace** encoder and an independent unseen validator (**OpenCV SFace**), reporting measured cosine similarity scores and visual quality metrics directly in-app.
+- **Privacy & Location Scrubbing:** Output shielded JPEGs strip all EXIF metadata (GPS coordinates, camera serials).
+
+### 2. Machine-Enforceable Rules — **My AI Consent / Identity Lock & Demo AI Platform** (`/ai-consent`, `/ai-consent/gateway`)
+- **9 Granular Categories:** Sensitive uses (`sexual_content` permanently locked *Always Refused*, `face_swap`, `impersonation`, `identity_generation`, `commercial_use`, `sensitive_transformation`) and everyday edits (`enhancement`, `artistic_style`, `background_edit`).
+- **Default-Deny & Immutable Audit History:** Any category not explicitly allowed is denied; enabling one category never grants another. Every policy change creates an immutable version snapshot, with a one-tap **Revoke All** switch.
+- **Opaque Consent Linking (`mgc_...`):** Links shielded photos using a 144-bit random opaque token bound to the image's SHA-256 hash—zero user PII is exposed to external platforms.
+- **Consent Verification API & Live Demo AI Platform:** Integrated platforms verify permissions via `POST /api/v1/consent-verification/verify`. The built-in **Demo AI Platform** screen simulates an external AI editor querying MIRRORGARD over HTTP, blocking disallowed edits live and writing an audit log event for the owner.
+
+### 3. Forensic Detection — **Check on Image** (`/image-check` & `/check`)
+- **Multi-Signal Server Forensics:** Runs **Smaug** (full-image AI generation), **Effort** on YuNet-aligned face crops (face swaps), **TruFor** + ELA/noise heuristics (localized splicing/edits), and EXIF/XMP/IPTC/C2PA metadata parsing. Signals are combined via documented rules without misleading averaged scores or false "100% authentic" claims, with explicit consent before upload.
+- **On-Device Forensics (`/check`):** Instant local inspection for EXIF/GPS, AI signatures, compression heuristics, error-level analysis (ELA), and diff maps against originals.
+
+### 4. Tracking, Takedowns & Victim Safety — **Image DNA, Cases & Evidence**
+- **On-Device Image DNA (`/photo/register`):** Computes SHA-256, DCT pHash, and dHash on-device, with a **Fingerprint-Only** mode for intimate photos so raw images never leave the phone.
+- **Exposure Watch & Reupload Check (`/discovery`, `/reupload`):** Compares candidate images against registered Image DNA hashes to detect cropped, resized, or recompressed reuploads.
+- **Consent Ledger & Incident Cases (`/case/*`, `/evidence/*`, `/ledger`, `/prevention`):** Tamper-evident hash-chained consent ledger, structured incident timeline & evidence vault, printable PDF/ZIP case export, StopNCII & Take It Down guidance, and under-18 safeguards.
+- **Safety by Design:** Quick-exit overlay + shake-twice emergency exit, switcher privacy blur, default blur on sensitive evidence with reveal audit logs, and offline bundled helplines.
+
+---
+
+## Repository Layout
 
 | Path | What it is |
 | --- | --- |
-| `/` | **The mobile app.** Start here. |
-| `frontend/` | The original Next.js website (separate project). |
-| `API_CONTRACT.md` | The FastAPI backend contract (`/api/v1`), copied from the backend repo's `docs/API_CONTRACT.md`. |
-| `API_INTEGRATION.md` | How the app uses each endpoint, and the request/response shapes it proposes. |
-| `ARCHITECTURE.md` | Backend architecture. |
-| `_archive/` | Zip of the previous, website-derived app UI (reference only). |
+| `/` | **The MIRRORGARD mobile app** (Expo SDK 58, routes in `src/app/`). |
+| `frontend/` | Original Next.js website (separate project with its own `package.json`). |
+| `API_CONTRACT.md` | FastAPI backend contract (`/api/v1`). |
+| `API_INTEGRATION.md` | App-to-backend integration mapping and OpenAPI switching behavior. |
+| `ARCHITECTURE.md` | Backend system architecture overview. |
 
-## Run it
+---
+
+## Quickstart
+
+### 1. Run the Mobile App
 
 ```bash
 npm install
 npx expo start
 ```
 
-Scan the QR code with **Expo Go**, or press `a` / `i` for an emulator or simulator. Everything the app uses is
-bundled in Expo Go. Sign up with any details and keep **Start with a sample workspace** on to explore three
-fictional cases with neutral illustrations.
+Scan the QR code with **Expo Go** (iOS/Android), or press `a` / `i` / `w` for Android, iOS simulator, or web preview.
 
-`npx expo start --web` also works for quick previews (storage falls back to `localStorage`). Phones are the
-real target, so pickers, sharing, PDF export and haptics only behave fully there.
-
-| Script | |
+| Script | Purpose |
 | --- | --- |
-| `npm start` | Expo dev server |
-| `npm run android` / `npm run ios` | Open on a device or emulator |
-| `npm run lint` | ESLint (expo config) |
-| `npm run typecheck` | TypeScript |
+| `npm start` | Start Expo Metro dev server |
+| `npm run android` / `npm run ios` | Launch on device or emulator |
+| `npm run lint` | Run ESLint (`expo` config) |
+| `npm run typecheck` | Run TypeScript (`tsc --noEmit`) |
 
-## Connecting the FastAPI backend
+### 2. Connect the FastAPI Backend (Optional / Full AI Features)
 
-The app works fully on the phone. To plug in the backend, set `EXPO_PUBLIC_API_BASE_URL` in `.env`
-(see `.env.example`), or open **You → MIRRORGARD server** and enter the address. On a physical phone,
-use your computer's LAN IP (e.g. `http://192.168.1.42:8000`), not `localhost`.
+The app works offline/on-device out of the box and automatically switches features live when it detects endpoints in the backend's OpenAPI schema:
 
-The app calls `GET /api/v1/health`, then reads the server's OpenAPI schema. **Each feature switches to the
-server as soon as its endpoint exists.** With today's backend that means: server accounts (sign-up,
-sign-in, name), two-way case sync with `/incidents` (works offline, sends changes later), the server's
-AI-generation / face-manipulation / forensic checks (opt-in, *Server analysis*), and reverse image search
-for exposure scans (when the server has a search provider configured, with consent per scan). The server
-screen shows the server account, the last sync, and every contract endpoint as *Live* or *Planned*.
-Details are in [`API_INTEGRATION.md`](API_INTEGRATION.md).
+1. Set `EXPO_PUBLIC_API_BASE_URL` in `.env` (see `.env.example`), e.g.:
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=http://<YOUR_LAN_IP>:8000
+   ```
+   *(Or configure it in-app under **You → MIRRORGARD server**; physical devices must use your machine's LAN IP rather than `localhost`.)*
+2. Start the companion `MIRRORGARD_BACKEND` server:
+   ```bash
+   alembic upgrade head
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
 
-To run the backend locally (in the `MIRRORGARD_BACKEND` folder, with its `.venv` and `.env` set up):
+---
 
-```bash
-.venv/Scripts/alembic upgrade head                                   # create / update the database
-.venv/Scripts/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+## App Structure (`src/`)
 
-## The app
-
-**Navigation:** bottom tabs **Home · Cases · (+) · Protect · You**. The centre **+** opens quick actions:
-report what happened, check an image, add evidence, check a reupload, protect a photo, ask for guidance.
-
-| Tab | What's there |
-| --- | --- |
-| **Home** | Status at a glance, the case to continue, follow-ups and matches that need attention, tools, recent activity, helplines |
-| **Cases** | Cases · Takedowns (with follow-up reminders) · Evidence vault (export a package) |
-| **Protect** | Protected photos (Image DNA), exposure scan, reupload check, consent ledger, StopNCII / Take It Down |
-| **You** | Profile, safety settings, appearance, helplines, server connection, export / delete data |
-
-**Case workspace:** a guided *Next steps* checklist (save what you found → add your original → check the
-image → record consent → report to the platform → export a report), evidence, lineage map, consent record,
-takedowns, timeline and notes, and a PDF evidence report.
-
-**Flows:** a 4-step "Report what happened" wizard; add evidence (file or link); evidence detail with
-fingerprints, side-by-side comparison, integrity report and handling history; platform-specific takedown
-steps with a drafted complaint; takedown status updates; photo registration (fingerprint only, or with a
-private copy); and a guidance assistant.
-
-## What's real on the device
-
-- **Image DNA:** SHA-256, pHash (DCT) and dHash for images, and keyframe hashes for videos.
-- **Image check:** EXIF/GPS metadata, AI-tool and editor signatures, C2PA presence, compression
-  heuristics, error-level analysis, and a difference map against your original.
-- **Lineage map, reupload check, consent-ledger hash chain** (with verification), **evidence zip export**
-  and the **PDF report**.
-
-**Simulated until the backend provides them:** exposure-scan results when the server has no reverse image
-search provider (fictional `.example` sites, clearly labelled), and the guidance assistant (scripted replies).
-AI-model signals come from the server's checks when *Server analysis* is on (seed data otherwise).
-
-## Safety by design
-
-- **Quick exit** on every screen, plus **shake twice** to leave. It covers the screen, opens a neutral
-  website (configurable) and returns to a neutral screen afterwards.
-- **Hidden in the app switcher**, **blur by default** with content warnings, and every reveal is logged in
-  the evidence audit trail.
-- **Consent before processing** the first file. **Fingerprint-only** registration for intimate images.
-- **Under-18 safeguards:** those cases store links only and point to Take It Down / Childline 1098.
-- Helplines are bundled, so they work offline and before sign-in. No analytics and no automatic sharing.
-
-## Project structure
-
-```
+```text
 src/
   app/                    Expo Router screens
-    (auth)/               welcome (onboarding), sign-in, sign-up, forgot-password
-    (tabs)/               index (Home), cases, protect, you  + custom tab bar
-    case/                 new (wizard), [id]/ index, evidence, lineage, takedowns, timeline, consent, report
-    evidence/             add, [id]
-    takedown/             new, [id]
-    photo/                register, [id]
-    check, reupload, discovery, prevention, ledger, assistant, support, server, safety, about
-  components/
-    ui/                   design system: Text, Button, Card, ListRow, inputs, chips, Sheet, toasts…
-    layout/               TabScreen, StackScreen, headers, footer bar
-    shell/                tab bar with the centre (+), quick-actions sheet
-    domain/               case card, next steps, evidence tiles, timeline, lineage graph, analysis…
-    media/ safety/ auth/ brand/
-  lib/
-    api/                  types, contract, on-device store (mock/), backend client (backend/), hybrid.ts
-    imaging/              hashing, decoding, metadata, forensics, video keyframes
-    files, storage(.web), safety, queries, format, report-html, complaint, haptics
-  theme/                  "soft pastel glass" tokens, light/dark
+    (auth)/               welcome, sign-in, sign-up, forgot-password
+    (tabs)/               Home, Cases, Protect, You + custom (+) tab bar
+    shield/               Deepfake Shield job creation & measured report viewer
+    ai-consent/           My AI consent rules, photo linking & Demo AI platform
+    image-check/          Server multi-model deepfake & edit forensics
+    case/                 Case wizard, evidence vault, lineage, takedowns, PDF report
+    photo/                On-device Image DNA registration (including Fingerprint-Only)
+    check, reupload, discovery, prevention, ledger, assistant, support, server, safety
+  components/             UI primitives, layouts, domain components, safety overlays
+  lib/                    Hybrid API client, on-device imaging/hashing, React Query hooks
+  theme/                  Soft pastel glass tokens (light & dark)
 ```
 
-## Before a demo
+---
 
-- **Check the helpline numbers and links** in `src/lib/api/reference.ts`. Services change their details.
-- The StopNCII partner list is illustrative; confirm it at stopncii.org.
-- Platform reporting steps describe the general flow. Platform menus change often.
+## Known Boundaries & Transparency
+- Deepfake Shield targets biometric identity models (**ArcFace** / **SFace**) and provides measurable resistance across social media compression; it does not prevent black-box cloud text-to-image editors from painting unrelated pixels, which is why MIRRORGARD pairs cloaking with **My AI Consent (Identity Lock)** at the platform layer.
+- Always check bundled helpline numbers (`src/lib/api/reference.ts`) and StopNCII partner lists before live deployment.
